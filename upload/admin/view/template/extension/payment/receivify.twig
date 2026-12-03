@@ -1,5 +1,9 @@
 {#
-  Receivify for OpenCart — admin settings form (OpenCart 3.x / Twig).
+  Receivify for OpenCart — admin settings form (OpenCart 3.x / Twig). Plugin 1.5.1.
+  One form, six tabs (Connection, Coins, Checkout, Appearance, Order handling,
+  Advanced): one Save button saves every tab. Every string comes from the
+  language file. OpenCart 3 renders Twig with autoescape OFF: merchant-entered
+  and API values are escaped explicitly with |e below.
 #}
 {{ header }}{{ column_left }}
 <div id="content">
@@ -25,35 +29,131 @@
       </div>
     {% endif %}
 
+    <style>
+      #form-receivify .rcv-more{margin:24px 0 12px;padding-top:12px;border-top:1px solid #eee;font-size:13px;font-weight:600;color:#666;text-transform:uppercase;letter-spacing:.04em}
+      #form-receivify .tab-content{padding-top:15px}
+      #form-receivify .radio-inline+.radio-inline{margin-left:16px}
+      #form-receivify .rcv-radios .radio{margin-top:0}
+      .rcv-account{border:1px solid #ddd;border-radius:4px;padding:10px 14px;margin:0 0 20px;background:#fafafa;font-size:12px}
+      .rcv-account h4{margin:0 0 8px;font-size:13px;font-weight:600}
+      .rcv-account h4 a{font-weight:normal;font-size:12px;margin-left:8px}
+      .rcv-account dl{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:4px 14px}
+      .rcv-account dt{font-weight:600;color:#555}
+      .rcv-account dd{margin:0}
+      .rcv-account ul{margin:0;padding:0;list-style:none}
+      .rcv-account .rcv-links a{margin-right:12px}
+      .rcv-account .alert{margin:8px 0 0;padding:6px 10px}
+      .rcv-admin-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
+      .rcv-admin-tools input{max-width:280px}
+      .rcv-admin-group{margin:0 0 14px}
+      .rcv-admin-group h4{display:flex;align-items:center;gap:10px;margin:0 0 6px;font-size:13px;font-weight:600}
+      .rcv-admin-group h4 .btn{padding:0 6px;font-size:11px}
+      .receivify-admin-coins{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;border:0;margin:0;padding:0}
+      .receivify-admin-coins label{display:flex;align-items:center;gap:8px;margin:0;padding:6px 8px;border:1px solid #ddd;border-radius:4px;background:#fff;font-weight:normal;cursor:pointer}
+      .receivify-admin-coins label:has(input:checked){border-color:#1e91cf;box-shadow:0 0 0 1px #1e91cf}
+      .receivify-admin-coins label[hidden],.rcv-admin-group[hidden]{display:none}
+      .receivify-admin-coins input{margin:0}
+      .receivify-admin-coins .rcv-ic{position:relative;flex:none;width:24px;height:24px}
+      .receivify-admin-coins .rcv-ic img{width:24px;height:24px;border-radius:50%;display:block}
+      .receivify-admin-coins .rcv-ic img.rcv-b{position:absolute;right:-3px;bottom:-3px;width:12px;height:12px;background:#fff;box-shadow:0 0 0 1.5px #fff}
+      .receivify-admin-coins small{display:block;color:#777}
+      .rcv-colour{display:flex;gap:8px;align-items:center;max-width:240px}
+      .rcv-colour input[type=color]{width:44px;height:34px;padding:2px;flex:none}
+    </style>
+
+    {# A yes/no setting as two radios. #}
+    {% macro yesno(name, value, label, help, text_yes, text_no) %}
+      <div class="form-group">
+        <label class="col-sm-2 control-label">{{ label }}</label>
+        <div class="col-sm-10">
+          <label class="radio-inline"><input type="radio" name="{{ name }}" value="1"{% if value %} checked{% endif %}/> {{ text_yes }}</label>
+          <label class="radio-inline"><input type="radio" name="{{ name }}" value="0"{% if not value %} checked{% endif %}/> {{ text_no }}</label>
+          <div class="help-block">{{ help }}</div>
+        </div>
+      </div>
+    {% endmacro %}
+    {# An order-status select. #}
+    {% macro status(name, value, label, help, none, order_statuses) %}
+      <div class="form-group">
+        <label class="col-sm-2 control-label" for="input-{{ name }}">{{ label }}</label>
+        <div class="col-sm-10">
+          <select name="{{ name }}" id="input-{{ name }}" class="form-control" style="max-width:420px">
+            {% if none %}<option value="0"{% if not value %} selected{% endif %}>{{ none }}</option>{% endif %}
+            {% for order_status in order_statuses %}
+              <option value="{{ order_status.order_status_id }}"{% if order_status.order_status_id == value %} selected{% endif %}>{{ order_status.name }}</option>
+            {% endfor %}
+          </select>
+          <div class="help-block">{{ help }}</div>
+        </div>
+      </div>
+    {% endmacro %}
+    {% import _self as f %}
+
     <div class="panel panel-default">
       <div class="panel-heading">
-        <h3 class="panel-title"><i class="fa fa-pencil"></i> {{ text_edit }}</h3>
+        <h3 class="panel-title"><i class="fa fa-pencil"></i> {{ text_edit }} <small>v{{ version }}</small></h3>
       </div>
       <div class="panel-body">
         <form action="{{ action }}" method="post" enctype="multipart/form-data" id="form-receivify" class="form-horizontal">
 
-          <ul class="nav nav-tabs">
-            <li class="active"><a href="#tab-general" data-toggle="tab">{{ tab_general }}</a></li>
-            <li><a href="#tab-status" data-toggle="tab">{{ tab_status }}</a></li>
+          <ul class="nav nav-tabs" id="rcv-tabs">
+            <li class="active"><a href="#tab-connection" data-toggle="tab">{{ tab_connection }}</a></li>
+            <li><a href="#tab-coins" data-toggle="tab">{{ tab_coins }}</a></li>
+            <li><a href="#tab-checkout" data-toggle="tab">{{ tab_checkout }}</a></li>
+            <li><a href="#tab-appearance" data-toggle="tab">{{ tab_appearance }}</a></li>
+            <li><a href="#tab-orders" data-toggle="tab">{{ tab_orders }}</a></li>
+            <li><a href="#tab-advanced" data-toggle="tab">{{ tab_advanced }}</a></li>
           </ul>
 
           <div class="tab-content">
-            <div class="tab-pane active" id="tab-general">
 
-              <div class="form-group required">
-                <label class="col-sm-2 control-label" for="input-api-url">{{ entry_api_url }}</label>
-                <div class="col-sm-10">
-                  <input type="text" name="payment_receivify_api_url" value="{{ payment_receivify_api_url }}" placeholder="https://receivify.io" id="input-api-url" class="form-control"/>
-                  {% if error_api_url %}<div class="text-danger">{{ error_api_url }}</div>{% endif %}
-                  <div class="help-block">{{ help_api_url }}</div>
+            {# ===== Connection ===== #}
+            <div class="tab-pane active" id="tab-connection">
+              {% if account %}
+                <div class="rcv-account">
+                  <h4>{{ text_account }} <a href="{{ account_refresh }}"><i class="fa fa-refresh"></i> {{ text_account_refresh }}</a></h4>
+                  <dl>
+                    {% if account.email %}<dt>{{ account.email|e }}</dt><dd>{% if account.unverified %}<span class="text-warning">{{ text_account_unverified }}</span>{% endif %}</dd>{% endif %}
+                    {% if account.plan or account.fee %}
+                      <dt>{{ text_account_plan }}</dt>
+                      <dd>{{ account.plan|e }}{% if account.plan and account.fee %} · {% endif %}{{ account.fee|e }}{% if account.next_tier %}. {{ account.next_tier|e }}{% endif %}</dd>
+                    {% endif %}
+                    {% if account.features %}
+                      <dt>{{ text_account_features }}</dt>
+                      <dd><ul>
+                        {% for feature in account.features %}
+                          <li>{{ feature.name|e }}:
+                            {% if feature.unlocked %}<span class="text-success">{{ text_account_unlocked }}</span>{% else %}<span class="text-muted">{{ text_account_locked }}</span>{% if feature.how %} — {{ feature.how|e }}{% endif %}{% endif %}
+                          </li>
+                        {% endfor %}
+                      </ul></dd>
+                    {% endif %}
+                    {% if account.ready or account.missing or account.held %}
+                      <dt>{{ text_account_payouts }}</dt>
+                      <dd>
+                        {% if account.ready %}<div class="text-success">{{ account.ready|e }}</div>{% endif %}
+                        {% if account.missing %}<div class="text-danger">{{ account.missing|e }}</div>{% endif %}
+                        {% if account.held %}<div class="text-warning">{{ account.held|e }}</div>{% endif %}
+                      </dd>
+                    {% endif %}
+                    {% if account.activity %}<dt>{{ text_account_activity }}</dt><dd>{{ account.activity|e }}</dd>{% endif %}
+                  </dl>
+                  {% if account.webhooks_failing %}<div class="alert alert-warning">{{ account.webhooks_failing|e }}</div>{% endif %}
+                  {% if account.links %}
+                    <p class="rcv-links" style="margin:8px 0 0">
+                      {% for link in account.links %}<a href="{{ link.href|e }}" target="_blank" rel="noopener noreferrer">{{ link.label }} <i class="fa fa-external-link"></i></a>{% endfor %}
+                    </p>
+                  {% endif %}
                 </div>
-              </div>
+              {% endif %}
+
+              {{ f.yesno('payment_receivify_status', payment_receivify_status, entry_status, help_status, text_yes, text_no) }}
 
               <div class="form-group required">
                 <label class="col-sm-2 control-label" for="input-api-key">{{ entry_api_key }}</label>
                 <div class="col-sm-10">
-                  <input type="password" name="payment_receivify_api_key" value="{{ payment_receivify_api_key }}" placeholder="rcv_live_…" id="input-api-key" class="form-control" autocomplete="new-password"/>
-                  {% if error_api_key %}<div class="text-danger">{{ error_api_key }}</div>{% endif %}
+                  <input type="password" name="payment_receivify_api_key" value="{{ payment_receivify_api_key|e }}" placeholder="rcv_live_…" id="input-api-key" class="form-control" autocomplete="new-password"/>
+                  {% if error_api_key %}<div class="text-danger rcv-error">{{ error_api_key }}</div>{% endif %}
                   <div class="help-block">{{ help_api_key }}</div>
                 </div>
               </div>
@@ -61,44 +161,188 @@
               <div class="form-group">
                 <label class="col-sm-2 control-label" for="input-webhook-secret">{{ entry_webhook_secret }}</label>
                 <div class="col-sm-10">
-                  <input type="password" name="payment_receivify_webhook_secret" value="{{ payment_receivify_webhook_secret }}" placeholder="whsec_…" id="input-webhook-secret" class="form-control" autocomplete="new-password"/>
+                  <input type="password" name="payment_receivify_webhook_secret" value="{{ payment_receivify_webhook_secret|e }}" placeholder="whsec_…" id="input-webhook-secret" class="form-control" autocomplete="new-password"/>
                   <div class="help-block">{{ help_webhook_secret }}</div>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="col-sm-2 control-label" for="input-callback-url">{{ entry_callback_url }}</label>
+                <div class="col-sm-10">
+                  <input type="text" value="{{ callback_url|e }}" id="input-callback-url" class="form-control" readonly onclick="this.select();"/>
+                  <div class="help-block">{{ text_webhook_help }}</div>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="col-sm-2 control-label">{{ entry_test_connection }}</label>
+                <div class="col-sm-10">
+                  <button type="button" id="rcv-test" class="btn btn-default"><i class="fa fa-plug"></i> {{ button_test_connection }}</button>
+                  <div class="help-block">{{ help_test_connection }}</div>
+                  <ul id="rcv-test-result" class="list-unstyled" style="margin-top:10px"></ul>
+                </div>
+              </div>
+
+              <h4 class="rcv-more">{{ text_more_options }}</h4>
+
+              <div class="form-group required">
+                <label class="col-sm-2 control-label" for="input-api-url">{{ entry_api_url }}</label>
+                <div class="col-sm-10">
+                  <input type="url" name="payment_receivify_api_url" value="{{ payment_receivify_api_url|e }}" placeholder="https://receivify.io" id="input-api-url" class="form-control"/>
+                  {% if error_api_url %}<div class="text-danger rcv-error">{{ error_api_url }}</div>{% endif %}
+                  <div class="help-block">{{ help_api_url }}</div>
                 </div>
               </div>
 
               <div class="form-group">
                 <label class="col-sm-2 control-label" for="input-webhook-secret-previous">{{ entry_webhook_secret_previous }}</label>
                 <div class="col-sm-10">
-                  <input type="password" name="payment_receivify_webhook_secret_previous" value="{{ payment_receivify_webhook_secret_previous }}" id="input-webhook-secret-previous" class="form-control" autocomplete="new-password"/>
-                  <div class="help-block">{{ help_webhook_secret_previous }}</div>
-                  <div class="alert alert-info" style="margin-top:10px">{{ text_rotation_help }}</div>
+                  <input type="password" name="payment_receivify_webhook_secret_previous" value="{{ payment_receivify_webhook_secret_previous|e }}" id="input-webhook-secret-previous" class="form-control" autocomplete="new-password"/>
+                  <div class="help-block">{{ help_webhook_secret_previous }} {{ text_rotation_help }}</div>
+                </div>
+              </div>
+            </div>
+
+            {# ===== Coins ===== #}
+            <div class="tab-pane" id="tab-coins">
+              <div class="form-group">
+                <label class="col-sm-2 control-label">{{ entry_coin_mode }}</label>
+                <div class="col-sm-10 rcv-radios">
+                  <div class="radio"><label><input type="radio" name="payment_receivify_coin_mode" value="choose"{% if payment_receivify_coin_mode != 'fixed' %} checked{% endif %}/> {{ text_mode_choose }}</label></div>
+                  <div class="radio"><label><input type="radio" name="payment_receivify_coin_mode" value="fixed"{% if payment_receivify_coin_mode == 'fixed' %} checked{% endif %}/> {{ text_mode_fixed }}</label></div>
+                  <div class="help-block">{{ help_coin_mode }}</div>
                 </div>
               </div>
 
               <div class="form-group">
-                <label class="col-sm-2 control-label">{{ entry_callback_url }}</label>
+                <label class="col-sm-2 control-label">{{ entry_coins }}</label>
                 <div class="col-sm-10">
-                  <input type="text" value="{{ callback_url }}" class="form-control" readonly onclick="this.select();"/>
-                  <div class="help-block">{{ text_webhook_help }}</div>
+                  <div id="rcv-admin-coins">
+                    <div class="rcv-admin-tools">
+                      <input type="search" class="form-control input-sm" id="rcv-coin-filter" placeholder="{{ text_coin_search }}" aria-label="{{ text_coin_search }}"/>
+                      <span class="label label-info"><span id="rcv-coin-count">{{ coins_selected }}</span> / {{ coins_total }} {{ text_selected_count }}</span>
+                    </div>
+                    {% for group in coin_groups %}
+                      <div class="rcv-admin-group" data-rcv-group="{{ group.id }}">
+                        <h4>{{ group.label }}
+                          <button type="button" class="btn btn-default btn-xs" data-rcv-select="all">{{ text_select_all }}</button>
+                          <button type="button" class="btn btn-default btn-xs" data-rcv-select="none">{{ text_select_none }}</button>
+                        </h4>
+                        <fieldset class="receivify-admin-coins">
+                          <legend class="sr-only">{{ group.label }}</legend>
+                          {% for coin in group.coins %}
+                            <label data-rcv-search="{{ coin.search|e }}">
+                              <input type="checkbox" name="payment_receivify_coins[]" value="{{ coin.id }}"{% if coin.checked %} checked{% endif %}/>
+                              <span class="rcv-ic" aria-hidden="true">
+                                <img src="{{ coin.logo }}" alt=""/>
+                                {% if coin.chain_logo %}<img class="rcv-b" src="{{ coin.chain_logo }}" alt=""/>{% endif %}
+                              </span>
+                              <span><strong>{{ coin.symbol }}</strong><small>{{ coin.network }}</small></span>
+                            </label>
+                          {% endfor %}
+                        </fieldset>
+                      </div>
+                    {% endfor %}
+                  </div>
+                  <div class="help-block">{{ help_coins }}</div>
                 </div>
               </div>
+
+              <h4 class="rcv-more">{{ text_more_options }}</h4>
 
               <div class="form-group">
                 <label class="col-sm-2 control-label" for="input-asset">{{ entry_asset }}</label>
                 <div class="col-sm-10">
-                  <select name="payment_receivify_asset" id="input-asset" class="form-control">
-                    {% for asset in assets %}
-                      <option value="{{ asset.code }}"{% if asset.code == payment_receivify_asset %} selected{% endif %}>{{ asset.name }}</option>
+                  <select name="payment_receivify_asset" id="input-asset" class="form-control" style="max-width:420px">
+                    {% for group in asset_groups %}
+                      <optgroup label="{{ group.label }}">
+                        {% for asset in group.options %}
+                          <option value="{{ asset.code }}"{% if asset.code == payment_receivify_asset %} selected{% endif %}>{{ asset.name }}</option>
+                        {% endfor %}
+                      </optgroup>
                     {% endfor %}
                   </select>
                   <div class="help-block">{{ help_asset }}</div>
                 </div>
               </div>
+            </div>
+
+            {# ===== Checkout ===== #}
+            <div class="tab-pane" id="tab-checkout">
+              <div class="form-group">
+                <label class="col-sm-2 control-label">{{ entry_return_mode }}</label>
+                <div class="col-sm-10 rcv-radios">
+                  <div class="radio"><label><input type="radio" name="payment_receivify_return_mode" value="auto"{% if payment_receivify_return_mode != 'button' %} checked{% endif %}/> {{ text_return_auto }}</label></div>
+                  <div class="radio"><label><input type="radio" name="payment_receivify_return_mode" value="button"{% if payment_receivify_return_mode == 'button' %} checked{% endif %}/> {{ text_return_button }}</label></div>
+                  <div class="help-block">{{ help_return_mode }}</div>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="col-sm-2 control-label" for="input-return-delay">{{ entry_return_delay }}</label>
+                <div class="col-sm-10">
+                  <div class="input-group" style="max-width:200px">
+                    <input type="number" name="payment_receivify_return_delay" value="{{ payment_receivify_return_delay|e }}" min="0" max="30" step="1" id="input-return-delay" class="form-control"/>
+                    <span class="input-group-addon">{{ text_seconds }}</span>
+                  </div>
+                  {% if error_return_delay %}<div class="text-danger rcv-error">{{ error_return_delay }}</div>{% endif %}
+                  <div class="help-block">{{ help_return_delay }}</div>
+                </div>
+              </div>
+            </div>
+
+            {# ===== Appearance ===== #}
+            <div class="tab-pane" id="tab-appearance">
+              <div class="form-group">
+                <label class="col-sm-2 control-label">{{ entry_layout }}</label>
+                <div class="col-sm-10">
+                  <label class="radio-inline"><input type="radio" name="payment_receivify_layout" value="grid"{% if payment_receivify_layout != 'list' and payment_receivify_layout != 'compact' %} checked{% endif %}/> {{ text_layout_grid }}</label>
+                  <label class="radio-inline"><input type="radio" name="payment_receivify_layout" value="list"{% if payment_receivify_layout == 'list' %} checked{% endif %}/> {{ text_layout_list }}</label>
+                  <label class="radio-inline"><input type="radio" name="payment_receivify_layout" value="compact"{% if payment_receivify_layout == 'compact' %} checked{% endif %}/> {{ text_layout_compact }}</label>
+                  <div class="help-block">{{ help_layout }}</div>
+                </div>
+              </div>
+
+              {{ f.yesno('payment_receivify_show_logos', payment_receivify_show_logos, entry_show_logos, help_show_logos, text_yes, text_no) }}
+              {{ f.yesno('payment_receivify_show_badges', payment_receivify_show_badges, entry_show_badges, help_show_badges, text_yes, text_no) }}
+
+              <div class="form-group">
+                <label class="col-sm-2 control-label" for="input-accent">{{ entry_accent }}</label>
+                <div class="col-sm-10">
+                  <div class="rcv-colour">
+                    <input type="color" id="input-accent-picker" value="{{ payment_receivify_accent ? payment_receivify_accent|e : '#111827' }}" aria-label="{{ entry_accent }}"/>
+                    <input type="text" name="payment_receivify_accent" value="{{ payment_receivify_accent|e }}" placeholder="#111827" id="input-accent" class="form-control" maxlength="7" pattern="#[0-9a-fA-F]{6}"/>
+                  </div>
+                  {% if error_accent %}<div class="text-danger rcv-error">{{ error_accent }}</div>{% endif %}
+                  <div class="help-block">{{ help_accent }}</div>
+                </div>
+              </div>
+
+              <h4 class="rcv-more">{{ text_more_options }}</h4>
+
+              {{ f.yesno('payment_receivify_group_coins', payment_receivify_group_coins, entry_group_coins, help_group_coins, text_yes, text_no) }}
+
+              <div class="form-group">
+                <label class="col-sm-2 control-label" for="input-custom-css">{{ entry_custom_css }}</label>
+                <div class="col-sm-10">
+                  <textarea name="payment_receivify_custom_css" rows="6" id="input-custom-css" class="form-control" style="font-family:monospace" spellcheck="false">{{ payment_receivify_custom_css|e }}</textarea>
+                  <div class="help-block">{{ help_custom_css }}</div>
+                </div>
+              </div>
+            </div>
+
+            {# ===== Order handling ===== #}
+            <div class="tab-pane" id="tab-orders">
+              <div class="alert alert-info">{{ help_status_mapping }}</div>
+              {{ f.status('payment_receivify_pending_status_id', payment_receivify_pending_status_id, entry_pending_status, help_pending_status, '', order_statuses) }}
+              {{ f.status('payment_receivify_order_status_id', payment_receivify_order_status_id, entry_order_status, help_order_status, '', order_statuses) }}
+              {{ f.status('payment_receivify_expired_status_id', payment_receivify_expired_status_id, entry_expired_status, help_expired_status, '', order_statuses) }}
 
               <div class="form-group">
                 <label class="col-sm-2 control-label" for="input-total">{{ entry_total }}</label>
                 <div class="col-sm-10">
-                  <input type="text" name="payment_receivify_total" value="{{ payment_receivify_total }}" id="input-total" class="form-control"/>
+                  <input type="number" name="payment_receivify_total" value="{{ payment_receivify_total|e }}" min="0" step="any" id="input-total" class="form-control" style="max-width:200px"/>
+                  {% if error_total %}<div class="text-danger rcv-error">{{ error_total }}</div>{% endif %}
                   <div class="help-block">{{ help_total }}</div>
                 </div>
               </div>
@@ -106,53 +350,36 @@
               <div class="form-group">
                 <label class="col-sm-2 control-label" for="input-geo-zone">{{ entry_geo_zone }}</label>
                 <div class="col-sm-10">
-                  <select name="payment_receivify_geo_zone_id" id="input-geo-zone" class="form-control">
+                  <select name="payment_receivify_geo_zone_id" id="input-geo-zone" class="form-control" style="max-width:420px">
                     <option value="0">{{ text_all_zones }}</option>
                     {% for geo_zone in geo_zones %}
                       <option value="{{ geo_zone.geo_zone_id }}"{% if geo_zone.geo_zone_id == payment_receivify_geo_zone_id %} selected{% endif %}>{{ geo_zone.name }}</option>
                     {% endfor %}
                   </select>
+                  <div class="help-block">{{ help_geo_zone }}</div>
                 </div>
               </div>
 
-              <div class="form-group">
-                <label class="col-sm-2 control-label" for="input-status">{{ entry_status }}</label>
-                <div class="col-sm-10">
-                  <select name="payment_receivify_status" id="input-status" class="form-control">
-                    <option value="1"{% if payment_receivify_status %} selected{% endif %}>{{ text_enabled }}</option>
-                    <option value="0"{% if not payment_receivify_status %} selected{% endif %}>{{ text_disabled }}</option>
-                  </select>
-                </div>
-              </div>
+              <h4 class="rcv-more">{{ text_more_options }}</h4>
+
+              {{ f.status('payment_receivify_confirming_status_id', payment_receivify_confirming_status_id, entry_confirming_status, help_confirming_status, '', order_statuses) }}
+              {{ f.status('payment_receivify_partial_status_id', payment_receivify_partial_status_id, entry_partial_status, help_partial_status, text_status_unchanged, order_statuses) }}
+              {{ f.status('payment_receivify_cancelled_status_id', payment_receivify_cancelled_status_id, entry_cancelled_status, help_cancelled_status, text_status_same_as_expired, order_statuses) }}
+              {{ f.status('payment_receivify_failed_status_id', payment_receivify_failed_status_id, entry_failed_status, help_failed_status, '', order_statuses) }}
 
               <div class="form-group">
                 <label class="col-sm-2 control-label" for="input-sort-order">{{ entry_sort_order }}</label>
                 <div class="col-sm-10">
-                  <input type="text" name="payment_receivify_sort_order" value="{{ payment_receivify_sort_order }}" id="input-sort-order" class="form-control"/>
+                  <input type="number" name="payment_receivify_sort_order" value="{{ payment_receivify_sort_order|e }}" step="1" id="input-sort-order" class="form-control" style="max-width:120px"/>
+                  {% if error_sort_order %}<div class="text-danger rcv-error">{{ error_sort_order }}</div>{% endif %}
+                  <div class="help-block">{{ help_sort_order }}</div>
                 </div>
               </div>
             </div>
 
-            <div class="tab-pane" id="tab-status">
-              {% set status_fields = [
-                { 'name': 'payment_receivify_pending_status_id',    'label': entry_pending_status,    'value': payment_receivify_pending_status_id },
-                { 'name': 'payment_receivify_confirming_status_id', 'label': entry_confirming_status, 'value': payment_receivify_confirming_status_id },
-                { 'name': 'payment_receivify_order_status_id',      'label': entry_order_status,      'value': payment_receivify_order_status_id },
-                { 'name': 'payment_receivify_expired_status_id',    'label': entry_expired_status,    'value': payment_receivify_expired_status_id },
-                { 'name': 'payment_receivify_failed_status_id',     'label': entry_failed_status,     'value': payment_receivify_failed_status_id }
-              ] %}
-              {% for field in status_fields %}
-                <div class="form-group">
-                  <label class="col-sm-2 control-label" for="input-{{ field.name }}">{{ field.label }}</label>
-                  <div class="col-sm-10">
-                    <select name="{{ field.name }}" id="input-{{ field.name }}" class="form-control">
-                      {% for order_status in order_statuses %}
-                        <option value="{{ order_status.order_status_id }}"{% if order_status.order_status_id == field.value %} selected{% endif %}>{{ order_status.name }}</option>
-                      {% endfor %}
-                    </select>
-                  </div>
-                </div>
-              {% endfor %}
+            {# ===== Advanced ===== #}
+            <div class="tab-pane" id="tab-advanced">
+              {{ f.yesno('payment_receivify_debug', payment_receivify_debug, entry_debug, help_debug, text_yes, text_no) }}
             </div>
           </div>
         </form>
@@ -160,4 +387,92 @@
     </div>
   </div>
 </div>
+<script type="text/javascript"><!--
+(function () {
+  // Tabs: open the tab with the first field error, else the one in the URL hash,
+  // else the last one used (localStorage). Remember the choice in both.
+  var KEY = 'receivify-admin-tab';
+  function show(id) {
+    var $a = $('#rcv-tabs a[href="#' + id + '"]');
+    if ($a.length) { $a.tab('show'); return true; }
+    return false;
+  }
+  var $err = $('#form-receivify .tab-pane .rcv-error').first();
+  var stored = null;
+  try { stored = window.localStorage.getItem(KEY); } catch (e) {}
+  if (!($err.length && show($err.closest('.tab-pane').attr('id')))) {
+    var hash = (window.location.hash || '').replace(/^#/, '');
+    if (!(hash.indexOf('tab-') === 0 && show(hash)) && stored) show(stored);
+  }
+  $('#rcv-tabs a[data-toggle="tab"]').on('shown.bs.tab', function (e) {
+    var id = $(e.target).attr('href').replace(/^#/, '');
+    try { window.localStorage.setItem(KEY, id); } catch (err) {}
+    if (window.history && history.replaceState) history.replaceState(null, '', '#' + id);
+  });
+
+  // Colour: the picker and the #rrggbb box stay in step; an empty box = the default colour.
+  var picker = document.getElementById('input-accent-picker');
+  var hex = document.getElementById('input-accent');
+  picker.addEventListener('input', function () { hex.value = picker.value; });
+  hex.addEventListener('input', function () { if (/^#[0-9a-fA-F]{6}$/.test(hex.value)) picker.value = hex.value.toLowerCase(); });
+
+  var root = document.getElementById('rcv-admin-coins');
+  var count = document.getElementById('rcv-coin-count');
+  var filter = document.getElementById('rcv-coin-filter');
+
+  function recount() {
+    count.textContent = root.querySelectorAll('input[type=checkbox]:checked').length;
+  }
+  root.addEventListener('change', recount);
+
+  // "All" / "None" per category: only the coins the filter currently shows.
+  root.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('[data-rcv-select]') : null;
+    if (!btn) return;
+    var on = btn.getAttribute('data-rcv-select') === 'all';
+    var group = btn.closest('[data-rcv-group]');
+    var labels = group.querySelectorAll('label[data-rcv-search]');
+    for (var i = 0; i < labels.length; i++) {
+      if (!labels[i].hidden) labels[i].querySelector('input').checked = on;
+    }
+    recount();
+  });
+
+  filter.addEventListener('input', function () {
+    var q = filter.value.toLowerCase().trim();
+    var groups = root.querySelectorAll('[data-rcv-group]');
+    for (var g = 0; g < groups.length; g++) {
+      var labels = groups[g].querySelectorAll('label[data-rcv-search]');
+      var shown = 0;
+      for (var i = 0; i < labels.length; i++) {
+        var hit = q === '' || labels[i].getAttribute('data-rcv-search').indexOf(q) !== -1;
+        labels[i].hidden = !hit;
+        if (hit) shown++;
+      }
+      groups[g].hidden = shown === 0;
+    }
+  });
+  filter.addEventListener('keydown', function (e) { if (e.keyCode === 13) e.preventDefault(); });
+
+  // Test connection (saved settings). Output is built with textContent: nothing from the API is parsed as HTML.
+  $('#rcv-test').on('click', function () {
+    var $btn = $(this), $out = $('#rcv-test-result').empty();
+    $btn.prop('disabled', true);
+    $out.append($('<li/>').text('{{ text_testing|e('js') }}'));
+    $.ajax({ url: '{{ test_url|e('js') }}', dataType: 'json', cache: false })
+      .done(function (json) {
+        $out.empty();
+        if (json.error) { $out.append($('<li class="text-danger"/>').text(json.error)); return; }
+        $.each(json.checks || [], function (i, c) {
+          var $li = $('<li/>').addClass(c.ok ? 'text-success' : 'text-danger');
+          $li.append($('<i/>').addClass(c.ok ? 'fa fa-check' : 'fa fa-times')).append(' ');
+          $li.append($('<strong/>').text(c.label + ': ')).append(document.createTextNode(c.detail));
+          $out.append($li);
+        });
+      })
+      .fail(function () { $out.empty().append($('<li class="text-danger"/>').text('{{ error_test_connection|e('js') }}')); })
+      .always(function () { $btn.prop('disabled', false); });
+  });
+})();
+//--></script>
 {{ footer }}

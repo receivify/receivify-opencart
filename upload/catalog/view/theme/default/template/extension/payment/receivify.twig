@@ -1,14 +1,80 @@
 {#
-  Receivify for OpenCart — checkout payment step.
+  Receivify for OpenCart — checkout payment step (plugin 1.5.1).
 
-  Posts to extension/payment/receivify/confirm, which creates the invoice and
-  answers {redirect: <hosted checkout URL>}.
+  The coin picker: one radio card per coin the store owner enabled, with its
+  bundled logo and a small network badge (USDT with a Tron or Ethereum badge).
+  Real radios in a fieldset with a legend, so it is keyboard- and
+  screen-reader-friendly. Restyle with the --receivify-* CSS variables in
+  catalog/view/javascript/receivify/assets/receivify-coins.css, or with the
+  Appearance tab (layout, logos, badges, accent colour, custom CSS).
+
+  1.4: layout grid | list | compact (a <select>), optional grouping by
+  category, and a search box (receivify-picker.js) when more than 8 coins show.
+
+  Confirm POSTs the chosen ticker (`coin`) to extension/payment/receivify/confirm,
+  which re-checks it server-side, creates the invoice and answers
+  {redirect: <hosted checkout URL>}.
 #}
+<link rel="stylesheet" href="{{ coins_css }}"/>
+{% if custom_style %}<style>{{ custom_style }}</style>{% endif %}
+<div id="receivify-payment">
+<form id="form-receivify" onsubmit="return false;">
+  {% if coins|length > 1 and not fixed %}
+    {% if layout == 'compact' %}
+      <div class="{{ picker_class }}">
+        <label class="receivify-coins__legend" for="receivify-coin-select">{{ text_choose_coin }}</label>
+        <select class="receivify-coins__select" name="coin" id="receivify-coin-select">
+          {% for group in coin_groups %}
+            {% if group.label %}<optgroup label="{{ group.label }}">{% endif %}
+            {% for coin in group.coins %}
+              <option value="{{ coin.id }}"{% if loop.parent.loop.first and loop.first %} selected{% endif %}>{{ coin.label }}</option>
+            {% endfor %}
+            {% if group.label %}</optgroup>{% endif %}
+          {% endfor %}
+        </select>
+      </div>
+    {% else %}
+      <fieldset class="{{ picker_class }}" data-receivify-picker>
+        <legend class="receivify-coins__legend">{{ text_choose_coin }}</legend>
+        {% if search %}
+          <input type="search" class="receivify-coins__search" data-receivify-coin-search placeholder="{{ text_coin_search }}" aria-label="{{ text_coin_search }}" autocomplete="off"/>
+        {% endif %}
+        {% for group in coin_groups %}
+          <div class="receivify-coins__group"{% if group.label %} data-receivify-group{% endif %}>
+            {% if group.label %}<p class="receivify-coins__group-title">{{ group.label }}</p>{% endif %}
+            <div class="receivify-coins__grid">
+              {% for coin in group.coins %}
+                <label class="receivify-coin" data-receivify-search="{{ coin.search|e }}">
+                  <input class="receivify-coin__input" type="radio" name="coin" value="{{ coin.id }}"{% if loop.parent.loop.first and loop.first %} checked{% endif %}/>
+                  {% if show_logos %}
+                    <span class="receivify-coin__icon" aria-hidden="true">
+                      <img class="receivify-coin__logo" src="{{ coin.logo }}" alt="" width="32" height="32" loading="lazy" decoding="async"/>
+                      {% if show_badges and coin.chain_logo %}<img class="receivify-coin__badge" src="{{ coin.chain_logo }}" alt="" width="16" height="16" loading="lazy" decoding="async"/>{% endif %}
+                    </span>
+                  {% endif %}
+                  <span class="receivify-coin__text">
+                    <span class="receivify-coin__symbol">{{ coin.symbol }}</span>
+                    <span class="receivify-coin__network">{{ coin.network }}</span>
+                  </span>
+                </label>
+              {% endfor %}
+            </div>
+          </div>
+        {% endfor %}
+        {% if search %}<p class="receivify-coins__empty" data-receivify-empty hidden>{{ text_coin_none }}</p>{% endif %}
+      </fieldset>
+      {% if search %}<script src="{{ picker_js }}"></script>{% endif %}
+    {% endif %}
+  {% elseif coins|length == 1 %}
+    <input type="hidden" name="coin" value="{{ coins[0].id }}"/>
+  {% endif %}
+</form>
 <p>{{ text_redirect }}</p>
 <div class="buttons">
   <div class="pull-right">
     <input type="button" value="{{ button_confirm }}" id="button-confirm" data-loading-text="..." class="btn btn-primary"/>
   </div>
+</div>
 </div>
 
 <script type="text/javascript"><!--
@@ -16,7 +82,8 @@ $('#button-confirm').on('click', function () {
   var $button = $(this);
   $.ajax({
     url: '{{ confirm_url }}',
-    type: 'get',
+    type: 'post',
+    data: $('#form-receivify').serialize(),
     dataType: 'json',
     cache: false,
     beforeSend: function () {

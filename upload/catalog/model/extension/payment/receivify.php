@@ -36,6 +36,16 @@ class ModelExtensionPaymentReceivify extends Model
             $status = false;
         }
 
+        // No accepted coin with an active payout address: nothing can be invoiced.
+        if ($status) {
+            if (!class_exists('ReceivifyCoins')) {
+                require_once DIR_SYSTEM . 'library/receivify/ReceivifyCoins.php';
+            }
+            if (!ReceivifyCoins::offered($this->config, $this->cache)) {
+                $status = false;
+            }
+        }
+
         $method_data = array();
 
         if ($status) {
