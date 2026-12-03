@@ -2,6 +2,10 @@
 
 All notable changes to Receivify for OpenCart. Versions follow [semver](https://semver.org).
 
+## 1.5.4 (2026-12-03)
+
+- Bundled PHP library updated to Receivify PHP SDK 2.3.0 (adds payment-link and account calls; the extension's checkout and webhook code is unchanged).
+
 ## 1.5.3 (2026-12-03)
 
 - Fee Guard (opt-in in your Receivify dashboard): a coin whose network fee is unusually high is left out of the coin picker for a while and comes back by itself. Read from the existing assets answer (`fee_guard.hidden`), no extra request. Never empties the picker, never filters a fixed coin.

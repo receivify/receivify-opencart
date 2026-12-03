@@ -406,7 +406,7 @@ class ReceivifyPayoutGate
 
 class Receivify
 {
-    const VERSION = '2.2.0';
+    const VERSION = '2.3.0';
 
     /** Default replay window for webhook timestamps, in seconds. */
     const DEFAULT_TOLERANCE_SECONDS = 300;
@@ -941,6 +941,79 @@ class Receivify
     public function getPayoutStatus(): array
     {
         return $this->decodeObject($this->send('GET', '/api/v1/payout-status'));
+    }
+
+    /* ----------------------------------------------------------- payment links */
+
+    /**
+     * Create a payment link (`POST /api/v1/payment-links`). Price it in fiat
+     * (`amount_fiat` + `currency`), in BTC (`amount_btc`), in a fixed coin
+     * amount (`amount_crypto` + `asset`/`chain`), or omit the amount for an
+     * open-amount link. Pass `idempotency_key` in `$opts` to make a retry safe.
+     *
+     * @param array $params title, amount_fiat, currency, amount_btc, amount_crypto, asset, chain, pairs, pricing, callback_url
+     */
+    public function createPaymentLink(array $params = [], array $opts = []): array
+    {
+        $idempotencyKey = self::takeIdempotencyKey($params, $opts);
+        $body = self::pick($params, [
+            'title', 'amount_fiat', 'currency', 'amount_btc', 'amount_crypto',
+            'asset', 'chain', 'pairs', 'pricing', 'callback_url',
+        ]);
+        $res = $this->send('POST', '/api/v1/payment-links', [
+            'json' => $body === [] ? new stdClass() : $body,
+            'idempotency_key' => $idempotencyKey,
+        ]);
+        return $this->decodeObject($res);
+    }
+
+    /** One payment link by id (`GET /api/v1/payment-links/{id}`). */
+    public function getPaymentLink(string $id): array
+    {
+        return $this->decodeObject($this->send('GET', '/api/v1/payment-links/' . rawurlencode($id)));
+    }
+
+    /**
+     * One page of payment links, newest first.
+     *
+     * @param array $params limit, cursor, active (a real boolean)
+     */
+    public function listPaymentLinks(array $params = []): ReceivifyList
+    {
+        $query = self::pick($params, ['limit', 'cursor', 'active']);
+        if (array_key_exists('active', $query)) {
+            $query['active'] = $query['active'] ? 'true' : 'false';
+        }
+        $res = $this->send('GET', '/api/v1/payment-links', ['query' => $query]);
+        return ReceivifyList::fromResponse($this->decodeObject($res));
+    }
+
+    /**
+     * Every payment link, following `next_cursor` until `has_more` is false.
+     *
+     * @return Generator<int,array>
+     */
+    public function autoPagingPaymentLinks(array $params = []): Generator
+    {
+        return $this->autoPage([$this, 'listPaymentLinks'], $params);
+    }
+
+    /** Deactivate a payment link (`DELETE /api/v1/payment-links/{id}`). Its existing invoices are unaffected. */
+    public function deactivatePaymentLink(string $id): array
+    {
+        $res = $this->send('DELETE', '/api/v1/payment-links/' . rawurlencode($id), ['retryable' => false]);
+        return $this->decodeObject($res);
+    }
+
+    /* --------------------------------------------------------------- account */
+
+    /**
+     * What the account has unlocked plus live account health
+     * (`GET /api/v1/account`). Cached by the server for about a minute per key.
+     */
+    public function getAccount(): array
+    {
+        return $this->decodeObject($this->send('GET', '/api/v1/account'));
     }
 
     /* -------------------------------------------------------------- webhooks */

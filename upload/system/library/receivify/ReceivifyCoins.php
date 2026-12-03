@@ -28,7 +28,7 @@ if (!defined('DIR_SYSTEM')) exit;
 
 class ReceivifyCoins
 {
-    const VERSION = '1.5.3';
+    const VERSION = '1.5.4';
     /** Group ids in display order. Labels come from the language files (text_cat_<id>). */
     const GROUPS = array('popular', 'stablecoins', 'payments', 'native', 'defi', 'wrapped', 'meme');
     const LAYOUTS = array('grid', 'list', 'compact');

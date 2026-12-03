@@ -64,7 +64,7 @@ Accept Bitcoin & crypto in OpenCart via Receivify. Non-custodial: funds settle t
 your own payout addresses; the store only ever sees a hosted checkout URL and a
 signed webhook.
 
-Targets **OpenCart 3.0.x** (also loads on 2.3.x — see *Compatibility* below). Plugin version **1.5.3**.
+Targets **OpenCart 3.0.x** (also loads on 2.3.x — see *Compatibility* below). Plugin version **1.5.4**.
 
 ## How it works
 
