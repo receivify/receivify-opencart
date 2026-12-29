@@ -258,7 +258,7 @@ class ControllerExtensionPaymentReceivify extends Controller
             if ($order_info) {
                 // 1.5.2: what was paid (locked fiat, coin, txids) first, so each new
                 // transaction's history note precedes the status change.
-                $kind = Receivify::classifyEvent($name);
+                $kind = Receivify::classifyEvent($name, is_array($data) ? $data : null);
                 if ($kind !== 'test' && $kind !== 'ignore') {
                     $this->recordPayment($order_id, $order_info, $data);
                 }
@@ -296,7 +296,8 @@ class ControllerExtensionPaymentReceivify extends Controller
         $already_paid = in_array($current, $settled, true)
             && ($current !== $confirming_status || $current === $paid_status);
 
-        $kind = Receivify::classifyEvent($name);
+        // A "paid" event only counts when data.status is paid/swept (defence in depth).
+        $kind = Receivify::classifyEvent($name, is_array($data) ? $data : null);
         $target = 0;          // 0 = keep the current status (comment only)
         $comment = '';
         $notify = false;
@@ -306,6 +307,18 @@ class ControllerExtensionPaymentReceivify extends Controller
                 if ($already_paid) {
                     $this->debug('order ' . $order_id . ': already paid, ' . $name . ' changes nothing');
                     return;
+                }
+                // 1.5.5: the invoice must cover the order as it is NOW. The total can
+                // change after an invoice was made, and the earlier link stays payable.
+                $problem = Receivify::paidProblem($data, $this->currency->format(
+                    $order_info['total'], $order_info['currency_code'], $order_info['currency_value'], false
+                ), (string) $order_info['currency_code']);
+                if ($problem !== '') {
+                    $kind = 'review';
+                    $target = $name === 'invoice.paid' ? (int) $this->config->get('payment_receivify_partial_status_id') : 0;
+                    $comment = 'Receivify: invoice ' . (isset($data['id']) ? $data['id'] : '?') . ' was paid, but it does not cover this order ('
+                        . $problem . '). Do not ship. Needs manual review.';
+                    break;
                 }
                 $target = $paid_status;
                 $notify = true;
@@ -344,6 +357,16 @@ class ControllerExtensionPaymentReceivify extends Controller
                 $comment = $this->lang('text_expired');
                 break;
 
+            case 'partial_forwarded':
+                // invoice.partial_forwarded: a part payment was forwarded. The
+                // invoice is NOT paid — a note only, the status stays.
+                $comment = sprintf(
+                    $this->lang('text_partial_forwarded'),
+                    isset($data['amount_received']) ? $data['amount_received'] : '?',
+                    isset($data['amount_expected']) ? $data['amount_expected'] : '?'
+                );
+                break;
+
             case 'failed':
                 $target = (int) $this->config->get('payment_receivify_failed_status_id') ?: 10;
                 $comment = $this->lang('text_failed');
@@ -364,8 +387,9 @@ class ControllerExtensionPaymentReceivify extends Controller
 
         // Server-side hook (1.6.0): register an OpenCart event on the trigger
         // "receivify/payment_status/after"; its handler receives
-        // (order_id, status, event name, invoice data). status: paid, confirming,
-        // underpaid, underpaid_expired, expired, cancelled, failed.
+        // (order_id, status, event name, invoice data). status: paid, review (paid,
+        // but not enough for this order), confirming,
+        // underpaid, underpaid_expired, expired, cancelled, failed, partial_forwarded.
         if (isset($this->event) && is_object($this->event) && method_exists($this->event, 'trigger')) {
             $this->event->trigger('receivify/payment_status/after', array($order_id, $kind, $name, $data));
         }

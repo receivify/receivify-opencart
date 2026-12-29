@@ -11,6 +11,7 @@ $_['text_confirming']   = 'Receivify: payment detected, awaiting confirmations. 
 $_['text_underpaid']    = 'Receivify: under-payment — received %s of %s base units.';
 $_['text_expired']      = 'Receivify: invoice expired or was cancelled without payment.';
 $_['text_failed']       = 'Receivify: settlement failed. Needs review.';
+$_['text_partial_forwarded'] = 'Receivify: a part payment was forwarded (%s of %s base units). The order is NOT paid. Needs a human.';
 
 // Button
 $_['button_confirm']    = 'Confirm order';

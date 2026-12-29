@@ -2,6 +2,11 @@
 
 All notable changes to Receivify for OpenCart. Versions follow [semver](https://semver.org).
 
+## 1.5.5 (2026-12-26)
+
+- **Security: a paid invoice completes an order only when its price and currency cover the order's current total.** If the total went up after the invoice was made, the order is flagged for review instead.
+- A webhook counts as paid only when the invoice in it is itself paid; a forwarded part payment never completes an order (bundled PHP library).
+
 ## 1.5.4 (2026-12-03)
 
 - Bundled PHP library updated to Receivify PHP SDK 2.3.0 (adds payment-link and account calls; the extension's checkout and webhook code is unchanged).
